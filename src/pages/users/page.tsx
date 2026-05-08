@@ -1,56 +1,49 @@
-import { startTransition, Suspense, use, useState, useTransition } from "react";
 import {
-  createUser,
-  deleteUser,
-  fetchUsers,
-  type User,
-} from "../../shared/api";
+  Suspense,
+  use,
+  useActionState,
+} from "react";
+import { ErrorBoundary } from "react-error-boundary";
+import { createUserAction, DeleteUserAction } from "./actions";
+import type { User } from "../../shared/api";
+import { useUsers } from "./use-users";
 
-const defaultUserPromis = fetchUsers();
 
 export function UsersPage() {
-  const [usersPromise, setUsersPromise] = useState(defaultUserPromis);
-  const refetchUsers = () =>
-    startTransition(() => {
-      setUsersPromise(fetchUsers());
-    });
-
+  const [usersPromise, refetchUsers] = useUsers()
   return (
     <main className="container mx-auto p-10 pt-10">
       <h1 className="text-3xl font-bold underline mb-3">Users</h1>
       <CreateUserForm refetchUsers={refetchUsers} />
-      <Suspense fallback={<div>Loading...</div>}>
-        <UsersList usersPromise={usersPromise} refetchUsers={refetchUsers} />
-      </Suspense>
+      <ErrorBoundary
+        fallbackRender={(e) => (
+          <div className="text-red-500">
+            Something went wrong: {JSON.stringify(e)}
+          </div>
+        )}
+      >
+        <Suspense fallback={<div>Loading...</div>}>
+          <UsersList usersPromise={usersPromise} refetchUsers={refetchUsers} />
+        </Suspense>
+      </ErrorBoundary>
     </main>
   );
 }
 
 export function CreateUserForm({ refetchUsers }: { refetchUsers: () => void }) {
-  const [email, setEmail] = useState("");
-  const [isPending, startTransition] = useTransition();
-  const handleSubmit = async (event: React.SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    startTransition(async () => {
-      await createUser({
-        email,
-        id: crypto.randomUUID(),
-      });
-
-      refetchUsers();
-      setEmail("");
-    });
-  };
+  const [state, dispatch, isPending] = useActionState(
+    createUserAction({ refetchUsers }),
+    { email: "" },
+  );
 
   return (
-    <form className="flex gap-2" onSubmit={handleSubmit}>
+    <form className="flex gap-2" action={dispatch}>
       <input
+        name="email"
         type="email"
         className="border p-2 rounded"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
         disabled={isPending}
+        defaultValue={state.email}
       />
       <button
         className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded disabled:bg-gray-400"
@@ -59,6 +52,7 @@ export function CreateUserForm({ refetchUsers }: { refetchUsers: () => void }) {
       >
         Add
       </button>
+      {state.error && <div className="text-red-500"> {state.error}</div>}
     </form>
   );
 }
@@ -88,13 +82,10 @@ export function UserCard({
   user: User;
   refetchUsers: () => void;
 }) {
-  const [isPending, startTransition] = useTransition();
-  const handleDelete = async () => {
-    startTransition(async () => {
-      deleteUser(user.id);
-      refetchUsers();
-    });
-  };
+  const [state, handleDelete, isPending] = useActionState(
+    DeleteUserAction({ id: user.id, refetchUsers }),
+    {},
+  );
 
   return (
     <div
@@ -102,14 +93,15 @@ export function UserCard({
       key={user.id}
     >
       {user.email}
-      <button
-        type="button"
-        className="bg-red-500 hover:bg-red-700 text-while font-bold py-2 px-4 rounded ml-auto disabled:bg-gray-400"
-        disabled={isPending}
-        onClick={handleDelete}
-      >
-        Удалить пользователя
-      </button>
+      <form action={handleDelete} className="ml-auto">
+        <button
+          className="bg-red-500 hover:bg-red-700 text-while font-bold py-2 px-4 rounded disabled:bg-gray-400"
+          disabled={isPending}
+        >
+          Удалить пользователя
+          {state.error && <div className="text-red-500">{state.error}</div>}
+        </button>
+      </form>
     </div>
   );
 }

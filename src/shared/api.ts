@@ -10,6 +10,7 @@ export function fetchUsers() {
 }
 
 export function createUser(user: User) {
+  /* throw new Error("Simulated error while creating user"); */
   return fetch("http://localhost:3001/users", {
     method: "POST",
     headers: {
